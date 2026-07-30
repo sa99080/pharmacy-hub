@@ -35,11 +35,13 @@ function getKoreanHolidayNames(year: number): Record<string, string> {
   return h;
 }
 
-const typeColor: any = {
-  연차: { bg: 'bg-red-50', text: 'text-red-600', dot: 'bg-red-400' },
-  반차: { bg: 'bg-orange-50', text: 'text-orange-600', dot: 'bg-orange-400' },
-  근무: { bg: 'bg-blue-50', text: 'text-blue-600', dot: 'bg-blue-400' },
-};
+const SENIOR_POSITIONS = ['약사', '부국장', '국장'];
+
+function positionColor(position?: string) {
+  return SENIOR_POSITIONS.includes(position || '')
+    ? { bg: 'bg-sky-50', text: 'text-sky-600', dot: 'bg-sky-400' }
+    : { bg: 'bg-gray-50', text: 'text-gray-600', dot: 'bg-gray-400' };
+}
 
 export default function PublicCalendarPage() {
   const [schedules, setSchedules] = useState<any[]>([]);
@@ -52,7 +54,7 @@ export default function PublicCalendarPage() {
     const fetchSchedules = async () => {
       const { data } = await supabase
         .from('pharmacy_schedules')
-        .select('*, pharmacy_users(name)')
+        .select('*, pharmacy_users(name, position)')
         .eq('status', 'approved');
       if (data) setSchedules(data);
       setLoading(false);
@@ -96,7 +98,7 @@ export default function PublicCalendarPage() {
 
         {/* 범례 */}
         <div className="flex gap-4 px-4 py-2 bg-gray-50 border-b border-gray-100">
-          {[['bg-red-400','연차'],['bg-orange-400','반차'],['bg-blue-400','근무'],['bg-gray-400','기타']].map(([color, label]) => (
+          {[['bg-sky-400','약사/부국장/국장'],['bg-gray-400','나머지 직원']].map(([color, label]) => (
             <span key={label} className="flex items-center gap-1 text-xs text-gray-600">
               <span className={`w-2.5 h-2.5 rounded-full inline-block ${color}`}/>
               {label}
@@ -183,8 +185,8 @@ export default function PublicCalendarPage() {
                                     {daySchedules.length > 0 && (
                                       <div className="flex flex-wrap justify-center gap-0.5">
                                         {daySchedules.slice(0, 5).map((s, idx) => {
-                                          const c = typeColor[s.type];
-                                          return <span key={idx} className={`w-1.5 h-1.5 rounded-full ${c ? c.dot : 'bg-gray-400'}`} />;
+                                          const c = positionColor(s.pharmacy_users?.position);
+                                          return <span key={idx} className={`w-1.5 h-1.5 rounded-full ${c.dot}`} />;
                                         })}
                                         {daySchedules.length > 5 && (
                                           <span className="text-gray-400" style={{fontSize:'8px'}}>+{daySchedules.length-5}</span>
@@ -215,14 +217,14 @@ export default function PublicCalendarPage() {
                                   ) : (
                                     <div className="space-y-1">
                                       {daySchedules.map(s => {
-                                        const c = typeColor[s.type];
+                                        const c = positionColor(s.pharmacy_users?.position);
                                         return (
-                                          <div key={s.id} className={`flex items-center gap-2 px-2 py-1.5 rounded-lg ${c ? c.bg : 'bg-gray-100'}`}>
-                                            <span className={`w-2 h-2 rounded-full flex-shrink-0 ${c ? c.dot : 'bg-gray-400'}`} />
-                                            <span className={`text-sm font-semibold ${c ? c.text : 'text-gray-700'}`}>
+                                          <div key={s.id} className={`flex items-center gap-2 px-2 py-1.5 rounded-lg ${c.bg}`}>
+                                            <span className={`w-2 h-2 rounded-full flex-shrink-0 ${c.dot}`} />
+                                            <span className={`text-sm font-semibold ${c.text}`}>
                                               {s.pharmacy_users?.name}
                                             </span>
-                                            <span className={`text-xs ml-auto px-2 py-0.5 rounded-full font-medium ${c ? c.bg+' '+c.text : 'bg-gray-100 text-gray-500'}`}>
+                                            <span className={`text-xs ml-auto px-2 py-0.5 rounded-full font-medium ${c.bg} ${c.text}`}>
                                               {s.type}
                                             </span>
                                           </div>

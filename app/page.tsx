@@ -70,7 +70,7 @@ export default function PharmacyHub() {
         setUserPosition(userData.position);
 
         const { data: scheduleData } = await supabase
-          .from('pharmacy_schedules').select('*, pharmacy_users(name)').eq('status', 'approved');
+          .from('pharmacy_schedules').select('*, pharmacy_users(name, position)').eq('status', 'approved');
         if (scheduleData) {
           setSchedules(scheduleData);
         }
@@ -174,6 +174,7 @@ export default function PharmacyHub() {
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-orange-300 inline-block"/>반차</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-blue-400 inline-block"/>근무</span>
           <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-gray-400 inline-block"/>기타</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-sky-400 inline-block"/>약사/부국장/국장 연차</span>
         </div>
 
         <div className="space-y-8">
@@ -217,11 +218,15 @@ export default function PharmacyHub() {
                           <div className="text-xs text-red-400 truncate mt-0.5">{holidayName}</div>
                         )}
                         <div className="mt-1 space-y-0.5">
-                          {daySchedules.slice(0, 3).map(s => (
-                            <div key={s.id} className={`text-sm text-white rounded px-1 truncate ${typeColor[s.type] || 'bg-gray-400'}`}>
-                              {s.pharmacy_users?.name} {s.type}
-                            </div>
-                          ))}
+                          {daySchedules.slice(0, 3).map(s => {
+                            const isSeniorLeave = s.type === '연차' && ['약사', '부국장', '국장'].includes(s.pharmacy_users?.position)
+                            const colorClass = isSeniorLeave ? 'bg-sky-400' : (typeColor[s.type] || 'bg-gray-400')
+                            return (
+                              <div key={s.id} className={`text-sm text-white rounded px-1 truncate ${colorClass}`}>
+                                {s.pharmacy_users?.name} {s.type}
+                              </div>
+                            )
+                          })}
                           {daySchedules.length > 3 && (
                             <div className="text-sm text-gray-400">+{daySchedules.length - 3}명</div>
                           )}
