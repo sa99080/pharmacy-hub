@@ -131,6 +131,7 @@ export default function PharmacyHub() {
       <header className="flex justify-between items-center bg-white p-4 rounded-lg shadow mb-6">
         <h1 className="text-2xl font-bold text-blue-600">🏥 1번약국</h1>
         <div className="flex items-center gap-4">
+          <button onClick={() => router.push('/stockout')} className="text-sm text-blue-500 hover:underline">💊 품절약</button>
           <button onClick={() => router.push('/contacts')} className="text-sm text-blue-500 hover:underline">📞 거래처</button>
           {userPosition !== '국장' && (
             <button onClick={() => router.push('/leave')} className="text-sm text-blue-500 hover:underline">📅 연차신청</button>
