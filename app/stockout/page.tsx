@@ -37,6 +37,15 @@ function formatDateTime(iso: string) {
   return new Date(iso).toLocaleString('ko-KR', { hour12: false })
 }
 
+// Supabase 에러는 Error 인스턴스가 아니라 { message, code, details } 형태의 일반 객체로 온다.
+function errorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error) return err.message
+  if (err && typeof err === 'object' && 'message' in err && typeof (err as { message: unknown }).message === 'string') {
+    return (err as { message: string }).message
+  }
+  return fallback
+}
+
 export default function StockoutPage() {
   const router = useRouter()
   const [currentUser, setCurrentUser] = useState<{ name: string } | null>(null)
@@ -183,7 +192,7 @@ export default function StockoutPage() {
       setRegisterQty('')
       fetchMedicines()
     } catch (err) {
-      showMessage('error', err instanceof Error ? err.message : '등록 중 오류가 발생했습니다.')
+      showMessage('error', errorMessage(err, '등록 중 오류가 발생했습니다.'))
     }
     setActionLoading(false)
   }
@@ -255,7 +264,7 @@ export default function StockoutPage() {
       closeAdjust()
       fetchMedicines()
     } catch (err) {
-      setAdjustError(err instanceof Error ? err.message : '처리 중 오류가 발생했습니다.')
+      setAdjustError(errorMessage(err, '처리 중 오류가 발생했습니다.'))
     }
     setActionLoading(false)
   }
