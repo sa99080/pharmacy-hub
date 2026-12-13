@@ -140,19 +140,35 @@ export default function LeavePage() {
     if (!editTarget || editDates.length === 0) return alert('날짜를 선택해주세요!');
     const sorted = [...editDates].sort();
 
-    // 기존 삭제 후 새로 등록 (pending으로 재신청)
-    await supabase.from('pharmacy_schedules').delete().eq('id', editTarget.id);
-
+    // 새 신청을 먼저 저장하고, 성공한 뒤에만 기존 건을 삭제 (pending으로 재신청)
     const isGukjang = userPosition === '국장';
-    for (const date of sorted) {
-      await supabase.from('pharmacy_schedules').insert({
+    const { data: inserted, error: insertError } = await supabase
+      .from('pharmacy_schedules')
+      .insert(sorted.map(date => ({
         user_id: userId,
         title: `${userName} ${editType}`,
         type: editType,
         start_date: date,
         end_date: date,
         status: isGukjang ? 'approved' : 'pending'
-      });
+      })))
+      .select('id');
+    if (insertError || !inserted) {
+      console.error(insertError);
+      return alert('수정 저장에 실패했습니다. 기존 신청은 그대로 있습니다.');
+    }
+
+    // 삭제 권한이 없으면 오류 없이 0건이 지워지므로 지워진 행까지 확인
+    const { data: deleted, error: deleteError } = await supabase
+      .from('pharmacy_schedules').delete().eq('id', editTarget.id).select('id');
+    if (deleteError || !deleted?.length) {
+      console.error(deleteError);
+      const { error: undoError } = await supabase
+        .from('pharmacy_schedules').delete().in('id', inserted.map(r => r.id));
+      await fetchSchedules();
+      return alert(undoError
+        ? '기존 신청을 지우지 못해 중복이 생겼을 수 있습니다. 신청 내역을 확인해주세요.'
+        : '수정에 실패했습니다. 기존 신청은 그대로 있습니다.');
     }
     setEditTarget(null);
     fetchSchedules();
