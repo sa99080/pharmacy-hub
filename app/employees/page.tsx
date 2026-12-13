@@ -84,12 +84,15 @@ export default function EmployeesPage() {
       .from('user_leave_status')
       .select('id, total_allowed_leave')
 
-    // 사용한 연차/반차 (승인된 것)
+    // 올해 사용한 연차/반차 (승인된 것)
+    const year = new Date().getFullYear()
     const { data: schedules } = await supabase
       .from('pharmacy_schedules')
       .select('user_id, type')
       .eq('status', 'approved')
       .in('type', ['연차', '반차'])
+      .gte('start_date', `${year}-01-01`)
+      .lte('start_date', `${year}-12-31`)
 
     const merged = empData.map(emp => {
       const leaveInfo = leaveStatus?.find(l => l.id === emp.id)

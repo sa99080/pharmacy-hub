@@ -84,7 +84,11 @@ export default function PharmacyHub() {
           .in('type', ['연차', '반차']);
 
         if (mySchedules) {
-          setUsedLeave(mySchedules.reduce((sum, s) => sum + (s.type === '반차' ? 0.5 : 1), 0));
+          // 차감은 올해 사용분만 (달력 표시는 지난 연도도 유지)
+          const thisYear = `${new Date().getFullYear()}-`;
+          setUsedLeave(mySchedules
+            .filter(s => s.start_date.startsWith(thisYear))
+            .reduce((sum, s) => sum + (s.type === '반차' ? 0.5 : 1), 0));
           const usedDates = new Set<string>();
           mySchedules.forEach(s => {
             let d = new Date(s.start_date);
