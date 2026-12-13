@@ -373,7 +373,7 @@ export default function StockoutPage() {
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <button onClick={() => router.push('/')} className="text-gray-500 hover:text-gray-800 text-sm flex items-center gap-1">
+          <button onClick={() => router.push('/')} className="shrink-0 whitespace-nowrap bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-base font-bold px-5 py-3 rounded-lg shadow">
             ← 메인으로
           </button>
           <span className="text-gray-300">|</span>

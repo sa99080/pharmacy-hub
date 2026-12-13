@@ -39,7 +39,7 @@ export default function BoardPage() {
     <div className="min-h-screen bg-gray-50 p-6">
       <header className="flex justify-between items-center bg-white p-4 rounded-lg shadow mb-6">
         <h1 className="text-2xl font-bold text-blue-600">🏥 우리약국 직원 허브</h1>
-        <button onClick={() => router.push('/')} className="text-sm text-blue-500 underline">← 메인으로</button>
+        <button onClick={() => router.push('/')} className="shrink-0 whitespace-nowrap bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-base font-bold px-5 py-3 rounded-lg shadow">← 메인으로</button>
       </header>
 
       <section className="bg-white p-6 rounded-lg shadow mb-6">
