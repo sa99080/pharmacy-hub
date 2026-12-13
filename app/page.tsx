@@ -227,7 +227,7 @@ export default function PharmacyHub() {
                           <div className="text-xs text-red-400 truncate mt-0.5">{holidayName}</div>
                         )}
                         <div className="mt-1 space-y-0.5">
-                          {daySchedules.slice(0, 3).map(s => {
+                          {daySchedules.map(s => {
                             const isSeniorLeave = s.type === '연차' && ['약사', '부국장', '국장'].includes(s.pharmacy_users?.position)
                             const colorClass = isSeniorLeave ? 'bg-sky-400' : (typeColor[s.type] || 'bg-gray-400')
                             return (
@@ -236,9 +236,6 @@ export default function PharmacyHub() {
                               </div>
                             )
                           })}
-                          {daySchedules.length > 3 && (
-                            <div className="text-sm text-gray-400">+{daySchedules.length - 3}명</div>
-                          )}
                         </div>
                       </div>
                     );
