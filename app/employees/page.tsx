@@ -93,7 +93,8 @@ export default function EmployeesPage() {
 
     const merged = empData.map(emp => {
       const leaveInfo = leaveStatus?.find(l => l.id === emp.id)
-      const used = schedules?.filter(s => s.user_id === emp.id).length || 0
+      const used = schedules?.filter(s => s.user_id === emp.id)
+        .reduce((sum, s) => sum + (s.type === '반차' ? 0.5 : 1), 0) || 0
       return {
         ...emp,
         usedLeave: used,

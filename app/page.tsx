@@ -84,7 +84,7 @@ export default function PharmacyHub() {
           .in('type', ['연차', '반차']);
 
         if (mySchedules) {
-          setUsedLeave(mySchedules.length);
+          setUsedLeave(mySchedules.reduce((sum, s) => sum + (s.type === '반차' ? 0.5 : 1), 0));
           const usedDates = new Set<string>();
           mySchedules.forEach(s => {
             let d = new Date(s.start_date);

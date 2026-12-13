@@ -163,7 +163,9 @@ export default function LeavePage() {
     fetchSchedules();
   };
 
-  const usedLeave = schedules.filter(s => s.status === 'approved' && ['연차', '반차', '해외'].includes(s.type)).length;
+  const usedLeave = schedules
+    .filter(s => s.status === 'approved' && ['연차', '반차', '해외'].includes(s.type))
+    .reduce((sum, s) => sum + (s.type === '반차' ? 0.5 : 1), 0);
   const statusLabel: any = { pending: '⏳ 승인대기', approved: '✅ 승인', rejected: '❌ 반려' };
   const daysInMonth = getDaysInMonth(currentYear, currentMonth);
   const firstDay = getFirstDayOfMonth(currentYear, currentMonth);
