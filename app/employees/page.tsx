@@ -30,12 +30,14 @@ const POSITION_RANK: Record<string, number> = {
 
 export default function EmployeesPage() {
   const router = useRouter()
-  const [currentUser, setCurrentUser] = useState<{ name: string; position: string } | null>(null)
+  const [currentUser, setCurrentUser] = useState<{ id: string; name: string; position: string } | null>(null)
   const [employees, setEmployees] = useState<Employee[]>([])
   const [loading, setLoading] = useState(true)
   const [showAddModal, setShowAddModal] = useState(false)
   const [editTarget, setEditTarget] = useState<Employee | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null)
+  // 삭제 대상의 연차 기록 건수 (undefined: 확인 중, null: 확인 실패)
+  const [deleteRecordCount, setDeleteRecordCount] = useState<number | null | undefined>(undefined)
   const [actionLoading, setActionLoading] = useState(false)
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
@@ -58,7 +60,7 @@ export default function EmployeesPage() {
 
     const { data } = await supabase
       .from('pharmacy_users')
-      .select('name, position')
+      .select('id, name, position')
       .eq('auth_id', user.id)
       .single()
 
@@ -178,19 +180,34 @@ export default function EmployeesPage() {
     setActionLoading(false)
   }
 
+  async function openDelete(emp: Employee) {
+    setDeleteTarget(emp)
+    setDeleteRecordCount(undefined)
+    const { count, error } = await supabase
+      .from('pharmacy_schedules')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', emp.id)
+    setDeleteRecordCount(error ? null : count)
+  }
+
   async function handleDeleteEmployee() {
-    if (!deleteTarget) return
+    if (!deleteTarget || deleteTarget.id === currentUser?.id) return
     setActionLoading(true)
     try {
-      const { error } = await supabase
+      // 삭제 권한이 없으면 오류 없이 0건이 지워지므로 지워진 행까지 확인
+      const { data: deleted, error } = await supabase
         .from('pharmacy_users')
         .delete()
         .eq('id', deleteTarget.id)
+        .select('id')
+      if (error?.code === '23503') throw new Error('게시글, 출퇴근, 재고, 입고, 점검 기록 중 이 직원과 연결된 것이 있어 삭제할 수 없습니다.')
       if (error) throw error
+      if (!deleted?.length) throw new Error('삭제되지 않았습니다. DB의 삭제 권한 설정을 확인해주세요.')
       showMessage('success', `${deleteTarget.name} 직원이 삭제되었습니다.`)
       setDeleteTarget(null)
       fetchEmployees()
     } catch (err: any) {
+      setDeleteTarget(null)
       showMessage('error', err.message || '삭제 중 오류가 발생했습니다.')
     }
     setActionLoading(false)
@@ -293,12 +310,14 @@ export default function EmployeesPage() {
                         >
                           수정
                         </button>
-                        <button
-                          onClick={() => setDeleteTarget(emp)}
-                          className="text-red-500 hover:text-red-700 text-xs font-medium"
-                        >
-                          삭제
-                        </button>
+                        {emp.id !== currentUser?.id && (
+                          <button
+                            onClick={() => openDelete(emp)}
+                            className="whitespace-nowrap border border-red-300 text-red-600 hover:bg-red-50 text-xs font-medium px-2 py-1 rounded"
+                          >
+                            퇴사 삭제
+                          </button>
+                        )}
                       </td>
                     </tr>
                   )
@@ -395,17 +414,23 @@ export default function EmployeesPage() {
       {deleteTarget && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6">
-            <h3 className="text-lg font-bold text-gray-800 mb-2">직원 삭제</h3>
-            <p className="text-sm text-gray-600 mb-6">
-              <span className="font-semibold text-red-600">{deleteTarget.name}</span> ({deleteTarget.position}) 직원을 삭제하시겠습니까?<br />
-              <span className="text-xs text-gray-400 mt-1 block">※ pharmacy_users 테이블에서만 삭제됩니다. Auth 계정은 Supabase 대시보드에서 별도 삭제가 필요합니다.</span>
+            <h3 className="text-lg font-bold text-gray-800 mb-2">퇴사 직원 삭제</h3>
+            <p className="text-sm text-gray-600 mb-3">
+              <span className="font-semibold text-red-600">{deleteTarget.name}</span> ({deleteTarget.position}) 직원을 삭제하시겠습니까? 되돌릴 수 없습니다.
             </p>
+            <ul className="text-xs text-gray-500 mb-6 space-y-1 list-disc pl-4">
+              <li>
+                연차 신청 기록: {deleteRecordCount === undefined ? '확인 중...' : deleteRecordCount === null ? '확인하지 못함' : `${deleteRecordCount}건`}
+                {deleteRecordCount !== 0 && ' (함께 영구 삭제되니 먼저 보관해주세요)'}
+              </li>
+              <li>로그인 계정은 남습니다. Supabase 대시보드의 Authentication에서 따로 삭제해주세요.</li>
+            </ul>
             <div className="flex gap-3">
               <button onClick={() => setDeleteTarget(null)}
                 className="flex-1 border border-gray-300 text-gray-700 text-sm font-medium py-2 rounded-lg hover:bg-gray-50" disabled={actionLoading}>
                 취소
               </button>
-              <button onClick={handleDeleteEmployee} disabled={actionLoading}
+              <button onClick={handleDeleteEmployee} disabled={actionLoading || deleteRecordCount === undefined}
                 className="flex-1 bg-red-500 hover:bg-red-600 text-white text-sm font-medium py-2 rounded-lg disabled:opacity-50">
                 {actionLoading ? '삭제 중...' : '삭제하기'}
               </button>
