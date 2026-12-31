@@ -19,13 +19,16 @@ export default function LoginPage() {
     setError('');
 
     // 이름으로 이메일 조회
-    const { data: userData, error: userError } = await supabase
-      .from('pharmacy_users')
-      .select('email')
-      .eq('name', loginId.trim())
-      .maybeSingle();
+    const { data: email, error: userError } = await supabase
+      .rpc('login_email', { p_name: loginId.trim() });
 
-    if (userError || !userData?.email) {
+    if (userError) {
+      console.error(userError);
+      setError('로그인 정보를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.');
+      setLoading(false);
+      return;
+    }
+    if (!email) {
       setError('아이디를 찾을 수 없습니다.');
       setLoading(false);
       return;
@@ -33,7 +36,7 @@ export default function LoginPage() {
 
     // 이메일로 로그인
     const { error: authError } = await supabase.auth.signInWithPassword({
-      email: userData.email,
+      email,
       password,
     });
 

@@ -57,10 +57,8 @@ export default function PublicCalendarPage() {
 
   useEffect(() => {
     const fetchSchedules = async () => {
-      const { data } = await supabase
-        .from('pharmacy_schedules')
-        .select('*, pharmacy_users(name, position)')
-        .eq('status', 'approved');
+      // 로그인 없이 보는 화면이라 표시할 항목만 돌려주는 함수를 사용
+      const { data } = await supabase.rpc('public_leave_calendar');
       if (data) setSchedules(data);
       setLoading(false);
     };
@@ -190,7 +188,7 @@ export default function PublicCalendarPage() {
                                     {daySchedules.length > 0 && (
                                       <div className="flex flex-wrap justify-center gap-0.5">
                                         {daySchedules.slice(0, 5).map((s, idx) => {
-                                          const c = positionColor(s.pharmacy_users?.position);
+                                          const c = positionColor(s.position);
                                           return <span key={idx} className={`w-1.5 h-1.5 rounded-full ${c.dot}`} />;
                                         })}
                                         {daySchedules.length > 5 && (
@@ -222,12 +220,12 @@ export default function PublicCalendarPage() {
                                   ) : (
                                     <div className="space-y-1">
                                       {daySchedules.map(s => {
-                                        const c = positionColor(s.pharmacy_users?.position);
+                                        const c = positionColor(s.position);
                                         return (
                                           <div key={s.id} className={`flex items-center gap-2 px-2 py-1.5 rounded-lg ${c.bg}`}>
                                             <span className={`w-2 h-2 rounded-full flex-shrink-0 ${c.dot}`} />
                                             <span className={`text-sm font-semibold ${c.text}`}>
-                                              {s.pharmacy_users?.name}
+                                              {s.name}
                                             </span>
                                             <span className={`text-xs ml-auto px-2 py-0.5 rounded-full font-medium ${c.bg} ${c.text}`}>
                                               {s.type}
