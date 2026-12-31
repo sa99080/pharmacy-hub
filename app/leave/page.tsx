@@ -26,6 +26,7 @@ export default function LeavePage() {
   const [userName, setUserName] = useState('');
   const [userPosition, setUserPosition] = useState('');
   const [totalLeave, setTotalLeave] = useState(0);
+  const [hireDate, setHireDate] = useState('');
   const [leaveType, setLeaveType] = useState('연차');
   const [customReason, setCustomReason] = useState('');
   const [isCustom, setIsCustom] = useState(false);
@@ -57,6 +58,7 @@ export default function LeavePage() {
         setUserId(data.id);
         setUserName(data.name);
         setUserPosition(data.position);
+        setHireDate(data.hire_date || '');
         if (data.position === '국장') setLeaveType('해외');
 
         const { data: leaveData } = await supabase
@@ -181,10 +183,18 @@ export default function LeavePage() {
     fetchSchedules();
   };
 
-  // 총 연차가 매년 1월 1일에 새로 생기므로 사용분도 올해 것만 차감
-  const thisYear = `${new Date().getFullYear()}-`;
+  // 총 연차는 매년 1월 1일에 새로 생기므로, 달력에 보이는 연도 기준으로 총 연차와 사용분을 계산
+  // (DB의 user_leave_status 뷰와 같은 기준: 입사 다음 해부터 15개에 근속 3년째부터 2년마다 1개 가산, 최대 25개. 입사한 해는 근속 개월 수)
+  const getTotalLeave = (year: number) => {
+    if (!hireDate) return totalLeave;
+    const [hireYear, hireMonth] = hireDate.split('-').map(Number);
+    if (year > hireYear) return Math.min(25, 15 + Math.floor((year - hireYear - 1) / 2));
+    if (year < hireYear) return 0;
+    return year === new Date().getFullYear() ? totalLeave : 12 - hireMonth;
+  };
+  const yearTotalLeave = getTotalLeave(currentYear);
   const usedLeave = schedules
-    .filter(s => s.status === 'approved' && ['연차', '반차', '해외'].includes(s.type) && s.start_date.startsWith(thisYear))
+    .filter(s => s.status === 'approved' && ['연차', '반차', '해외'].includes(s.type) && s.start_date.startsWith(`${currentYear}-`))
     .reduce((sum, s) => sum + (s.type === '반차' ? 0.5 : 1), 0);
   const statusLabel: any = { pending: '⏳ 승인대기', approved: '✅ 승인', rejected: '❌ 반려' };
   const daysInMonth = getDaysInMonth(currentYear, currentMonth);
@@ -206,16 +216,16 @@ export default function LeavePage() {
       {!isGukjang && (
         <div className="grid grid-cols-3 gap-4 mb-6">
           <div className="bg-white p-4 rounded-lg shadow text-center">
-            <p className="text-sm text-gray-500">총 연차</p>
-            <p className="text-3xl font-bold text-blue-600">{totalLeave}개</p>
+            <p className="text-sm text-gray-500">{currentYear}년 총 연차</p>
+            <p className="text-3xl font-bold text-blue-600">{yearTotalLeave}개</p>
           </div>
           <div className="bg-white p-4 rounded-lg shadow text-center">
-            <p className="text-sm text-gray-500">사용</p>
+            <p className="text-sm text-gray-500">{currentYear}년 사용</p>
             <p className="text-3xl font-bold text-red-500">{usedLeave}개</p>
           </div>
           <div className="bg-white p-4 rounded-lg shadow text-center">
-            <p className="text-sm text-gray-500">잔여</p>
-            <p className="text-3xl font-bold text-green-500">{totalLeave - usedLeave}개</p>
+            <p className="text-sm text-gray-500">{currentYear}년 잔여</p>
+            <p className="text-3xl font-bold text-green-500">{yearTotalLeave - usedLeave}개</p>
           </div>
         </div>
       )}
