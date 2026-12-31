@@ -63,8 +63,15 @@ export default function PharmacyHub() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { router.push('/login'); return; }
 
-      const { data: userData } = await supabase
+      const { data: userData, error: userError } = await supabase
         .from('pharmacy_users').select('*').eq('auth_id', user.id).maybeSingle();
+
+      // 퇴사 처리되었거나 등록되지 않은 계정은 조회되지 않으므로 로그아웃
+      if (!userData && !userError) {
+        await supabase.auth.signOut();
+        router.push('/login');
+        return;
+      }
 
       if (userData) {
         setUserName(userData.name);
@@ -75,9 +82,11 @@ export default function PharmacyHub() {
         setUserPosition(userData.position);
 
         const { data: scheduleData } = await supabase
-          .from('pharmacy_schedules').select('*, pharmacy_users(name, position)').eq('status', 'approved');
+          .from('pharmacy_schedules').select('*, pharmacy_users(name, position, resigned_at)').eq('status', 'approved');
         if (scheduleData) {
-          setSchedules(scheduleData);
+          // 퇴사일 이후로 잡혀 있던 일정은 표시하지 않음
+          setSchedules(scheduleData.filter(s =>
+            !s.pharmacy_users?.resigned_at || s.start_date <= s.pharmacy_users.resigned_at));
         }
 
         // 내 연차만 별도 쿼리로 정확하게 조회

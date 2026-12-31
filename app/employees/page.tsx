@@ -14,9 +14,13 @@ type Employee = {
   email: string
   auth_id: string | null
   hire_date?: string
+  resigned_at?: string | null
   usedLeave?: number
   totalLeave?: number
 }
+
+// 한국 시간 기준 오늘 (YYYY-MM-DD)
+const todayKST = () => new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)
 
 const POSITION_RANK: Record<string, number> = {
   국장: 1,
@@ -38,6 +42,8 @@ export default function EmployeesPage() {
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null)
   // 삭제 대상의 연차 기록 건수 (undefined: 확인 중, null: 확인 실패)
   const [deleteRecordCount, setDeleteRecordCount] = useState<number | null | undefined>(undefined)
+  const [resignTarget, setResignTarget] = useState<Employee | null>(null)
+  const [resignDate, setResignDate] = useState('')
   const [actionLoading, setActionLoading] = useState(false)
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
@@ -75,11 +81,15 @@ export default function EmployeesPage() {
   async function fetchEmployees() {
     setLoading(true)
 
-    const { data: empData } = await supabase
+    const { data: empData, error: empError } = await supabase
       .from('pharmacy_users')
-      .select('id, name, position, email, auth_id, hire_date')
+      .select('id, name, position, email, auth_id, hire_date, resigned_at')
 
-    if (!empData) { setLoading(false); return }
+    if (empError || !empData) {
+      showMessage('error', '직원 목록을 불러오지 못했습니다.')
+      setLoading(false)
+      return
+    }
 
     // 연차 총 개수 (user_leave_status 뷰)
     const { data: leaveStatus } = await supabase
@@ -180,6 +190,26 @@ export default function EmployeesPage() {
     setActionLoading(false)
   }
 
+  // date가 null이면 퇴사 취소(복직)
+  async function saveResignation(emp: Employee, date: string | null) {
+    if (emp.id === currentUser?.id) return
+    setActionLoading(true)
+    // 권한이 없으면 오류 없이 0건이 수정되므로 수정된 행까지 확인
+    const { data: updated, error } = await supabase
+      .from('pharmacy_users')
+      .update({ resigned_at: date })
+      .eq('id', emp.id)
+      .select('id')
+    if (error || !updated?.length) {
+      showMessage('error', error?.message || '저장되지 않았습니다. 권한을 확인해주세요.')
+    } else {
+      showMessage('success', date ? `${emp.name} 직원을 퇴사 처리했습니다. (퇴사일 ${date})` : `${emp.name} 직원의 퇴사 처리를 취소했습니다.`)
+      fetchEmployees()
+    }
+    setResignTarget(null)
+    setActionLoading(false)
+  }
+
   async function openDelete(emp: Employee) {
     setDeleteTarget(emp)
     setDeleteRecordCount(undefined)
@@ -223,6 +253,13 @@ export default function EmployeesPage() {
     국장: 'bg-red-100 text-red-700',
   }
 
+  // 퇴사일 당일까지는 재직자로 표시
+  const today = todayKST()
+  const isResigned = (emp: Employee) => !!emp.resigned_at && emp.resigned_at < today
+  const activeEmployees = employees.filter(emp => !isResigned(emp))
+  const resignedEmployees = employees.filter(isResigned)
+    .sort((a, b) => (b.resigned_at || '').localeCompare(a.resigned_at || ''))
+
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
@@ -249,8 +286,8 @@ export default function EmployeesPage() {
 
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="text-xl font-bold text-gray-800">전체 직원</h2>
-            <p className="text-sm text-gray-500 mt-1">총 {employees.length}명</p>
+            <h2 className="text-xl font-bold text-gray-800">재직 직원</h2>
+            <p className="text-sm text-gray-500 mt-1">총 {activeEmployees.length}명</p>
           </div>
           <button
             onClick={() => setShowAddModal(true)}
@@ -276,12 +313,17 @@ export default function EmployeesPage() {
                 </tr>
               </thead>
               <tbody>
-                {employees.map((emp, idx) => {
+                {activeEmployees.map((emp, idx) => {
                   const remain = (emp.totalLeave || 0) - (emp.usedLeave || 0)
                   const isLow = remain <= 3 && (emp.totalLeave || 0) > 0
                   return (
-                    <tr key={emp.id} className={`border-b border-gray-100 hover:bg-gray-50 ${idx === employees.length - 1 ? 'border-b-0' : ''}`}>
-                      <td className="px-5 py-3 font-medium text-gray-800">{emp.name}</td>
+                    <tr key={emp.id} className={`border-b border-gray-100 hover:bg-gray-50 ${idx === activeEmployees.length - 1 ? 'border-b-0' : ''}`}>
+                      <td className="px-5 py-3 font-medium text-gray-800">
+                        {emp.name}
+                        {emp.resigned_at && (
+                          <span className="block text-xs text-orange-600 font-normal">{emp.resigned_at} 퇴사 예정</span>
+                        )}
+                      </td>
                       <td className="px-5 py-3">
                         <span className={`px-2 py-1 rounded-full text-xs font-medium ${positionBadgeColor[emp.position] || 'bg-gray-100 text-gray-600'}`}>
                           {emp.position}
@@ -311,12 +353,30 @@ export default function EmployeesPage() {
                           수정
                         </button>
                         {emp.id !== currentUser?.id && (
-                          <button
-                            onClick={() => openDelete(emp)}
-                            className="whitespace-nowrap border border-red-300 text-red-600 hover:bg-red-50 text-xs font-medium px-2 py-1 rounded"
-                          >
-                            퇴사 삭제
-                          </button>
+                          <>
+                            {emp.resigned_at ? (
+                              <button
+                                onClick={() => saveResignation(emp, null)}
+                                disabled={actionLoading}
+                                className="whitespace-nowrap border border-gray-300 text-gray-600 hover:bg-gray-50 text-xs font-medium px-2 py-1 rounded mr-3 disabled:opacity-50"
+                              >
+                                퇴사 취소
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => { setResignTarget(emp); setResignDate(todayKST()) }}
+                                className="whitespace-nowrap border border-orange-300 text-orange-600 hover:bg-orange-50 text-xs font-medium px-2 py-1 rounded mr-3"
+                              >
+                                퇴사 처리
+                              </button>
+                            )}
+                            <button
+                              onClick={() => openDelete(emp)}
+                              className="text-red-500 hover:text-red-700 text-xs font-medium"
+                            >
+                              삭제
+                            </button>
+                          </>
                         )}
                       </td>
                     </tr>
@@ -324,6 +384,31 @@ export default function EmployeesPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {!loading && resignedEmployees.length > 0 && (
+          <div className="mt-8">
+            <h2 className="text-lg font-bold text-gray-800">퇴사자</h2>
+            <p className="text-sm text-gray-500 mt-1 mb-3">총 {resignedEmployees.length}명 · 로그인할 수 없으며, 연차 기록은 남아 있습니다.</p>
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 divide-y divide-gray-100">
+              {resignedEmployees.map(emp => (
+                <div key={emp.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+                  <div>
+                    <span className="font-medium text-gray-600">{emp.name}</span>
+                    <span className="text-gray-400 ml-2">{emp.position}</span>
+                    <p className="text-xs text-gray-400 mt-0.5">{emp.hire_date || '입사일 미등록'} ~ {emp.resigned_at}</p>
+                  </div>
+                  <button
+                    onClick={() => saveResignation(emp, null)}
+                    disabled={actionLoading}
+                    className="shrink-0 whitespace-nowrap border border-gray-300 text-gray-600 hover:bg-gray-50 text-xs font-medium px-2 py-1 rounded disabled:opacity-50"
+                  >
+                    복직
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -410,15 +495,45 @@ export default function EmployeesPage() {
         </div>
       )}
 
+      {/* 퇴사 처리 모달 */}
+      {resignTarget && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6">
+            <h3 className="text-lg font-bold text-gray-800 mb-2">퇴사 처리</h3>
+            <p className="text-sm text-gray-600 mb-4">
+              <span className="font-semibold">{resignTarget.name}</span> ({resignTarget.position}) 직원의 퇴사일(마지막 근무일)을 입력해주세요.
+            </p>
+            <input type="date" value={resignDate} onChange={e => setResignDate(e.target.value)}
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400 mb-3" />
+            <ul className="text-xs text-gray-500 mb-6 space-y-1 list-disc pl-4">
+              <li>퇴사일 다음 날부터 로그인할 수 없습니다.</li>
+              <li>연차 기록은 남고, 퇴사일 이후 일정은 달력에서 숨겨집니다.</li>
+              <li>잘못 처리했으면 언제든 되돌릴 수 있습니다.</li>
+            </ul>
+            <div className="flex gap-3">
+              <button onClick={() => setResignTarget(null)} disabled={actionLoading}
+                className="flex-1 border border-gray-300 text-gray-700 text-sm font-medium py-2 rounded-lg hover:bg-gray-50">
+                취소
+              </button>
+              <button onClick={() => saveResignation(resignTarget, resignDate)} disabled={actionLoading || !resignDate}
+                className="flex-1 bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium py-2 rounded-lg disabled:opacity-50">
+                {actionLoading ? '처리 중...' : '퇴사 처리'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 삭제 확인 모달 */}
       {deleteTarget && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6">
-            <h3 className="text-lg font-bold text-gray-800 mb-2">퇴사 직원 삭제</h3>
+            <h3 className="text-lg font-bold text-gray-800 mb-2">직원 삭제</h3>
             <p className="text-sm text-gray-600 mb-3">
               <span className="font-semibold text-red-600">{deleteTarget.name}</span> ({deleteTarget.position}) 직원을 삭제하시겠습니까? 되돌릴 수 없습니다.
             </p>
             <ul className="text-xs text-gray-500 mb-6 space-y-1 list-disc pl-4">
+              <li className="text-red-600">잘못 등록한 직원을 지울 때만 사용하세요. 퇴사한 직원은 [퇴사 처리]를 이용해주세요.</li>
               <li>
                 연차 신청 기록: {deleteRecordCount === undefined ? '확인 중...' : deleteRecordCount === null ? '확인하지 못함' : `${deleteRecordCount}건`}
                 {deleteRecordCount !== 0 && ' (함께 영구 삭제되니 먼저 보관해주세요)'}
